@@ -1,0 +1,47 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: opera-postgres
+  namespace: opera
+spec:
+  serviceName: opera-postgres
+  replicas: 1
+  selector:
+    matchLabels: { app: opera-postgres }
+  template:
+    metadata:
+      labels: { app: opera-postgres }
+    spec:
+      containers:
+        - name: postgres
+          image: postgis/postgis:16-3.4
+          ports:
+            - { containerPort: 5432, name: pg }
+          env:
+            - { name: POSTGRES_USER,     valueFrom: { secretKeyRef: { name: opera-secrets, key: POSTGRES_USER } } }
+            - { name: POSTGRES_PASSWORD, valueFrom: { secretKeyRef: { name: opera-secrets, key: POSTGRES_PASSWORD } } }
+            - { name: POSTGRES_DB,       valueFrom: { secretKeyRef: { name: opera-secrets, key: POSTGRES_DB } } }
+          volumeMounts:
+            - { name: data, mountPath: /var/lib/postgresql/data }
+          readinessProbe:
+            exec: { command: [pg_isready, -U, opera] }
+            initialDelaySeconds: 10
+          resources:
+            requests: { cpu: "500m", memory: "1Gi" }
+            limits:   { cpu: "4",    memory: "8Gi" }
+  volumeClaimTemplates:
+    - metadata: { name: data }
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources: { requests: { storage: 50Gi } }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: opera-postgres
+  namespace: opera
+spec:
+  clusterIP: None
+  selector: { app: opera-postgres }
+  ports:
+    - { port: 5432, targetPort: pg, name: pg }

@@ -1,0 +1,19 @@
+{
+  "name": "diploma",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "docx": "^8.5.0",
+    "mammoth": "^1.12.0",
+    "playwright": "^1.48.0",
+    "pptxgenjs": "^4.0.1"
+  }
+}

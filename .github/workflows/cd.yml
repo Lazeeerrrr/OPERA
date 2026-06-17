@@ -1,0 +1,47 @@
+name: CD — deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        type: choice
+        description: Целевое окружение
+        options: [staging, production]
+        default: staging
+      image_tag:
+        type: string
+        description: Тег docker-образа для деплоя (sha или semver)
+        required: true
+
+jobs:
+  deploy:
+    name: Deploy ${{ inputs.image_tag }} to ${{ inputs.environment }}
+    runs-on: ubuntu-latest
+    environment:
+      name: ${{ inputs.environment }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure kubectl
+        run: |
+          mkdir -p ~/.kube
+          echo "${{ secrets.KUBE_CONFIG }}" | base64 -d > ~/.kube/config
+          kubectl version --client
+
+      - name: Apply manifests
+        run: |
+          kubectl apply -k infrastructure/k8s/overlays/${{ inputs.environment }}
+
+      - name: Update images
+        run: |
+          kubectl -n opera set image deployment/opera-backend backend=ghcr.io/${{ github.repository_owner }}/opera-backend:${{ inputs.image_tag }}
+          kubectl -n opera set image deployment/opera-frontend frontend=ghcr.io/${{ github.repository_owner }}/opera-frontend:${{ inputs.image_tag }}
+
+      - name: Wait for rollout
+        run: |
+          kubectl -n opera rollout status deployment/opera-backend --timeout=600s
+          kubectl -n opera rollout status deployment/opera-frontend --timeout=600s
+
+      - name: Smoke test
+        run: |
+          curl --fail --max-time 10 https://${{ vars.HOST }}/api/health || exit 1

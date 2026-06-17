@@ -1,0 +1,34 @@
+{
+  "name": "opera-monorepo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "OPERA — многоотраслевая платформа оперативного планирования, выездов, аналитики и контроля нагрузки.",
+  "license": "UNLICENSED",
+  "engines": {
+    "node": ">=20.10.0",
+    "pnpm": ">=9.0.0"
+  },
+  "packageManager": "pnpm@9.12.0",
+  "workspaces": [
+    "backend",
+    "frontend"
+  ],
+  "scripts": {
+    "dev": "concurrently -k -n backend,frontend -c blue,magenta \"pnpm --filter ./backend dev\" \"pnpm --filter ./frontend dev\"",
+    "build": "pnpm --filter ./backend build && pnpm --filter ./frontend build",
+    "test": "pnpm --filter ./backend test && pnpm --filter ./frontend test",
+    "test:e2e": "pnpm --filter ./backend test:e2e",
+    "lint": "pnpm --filter ./backend lint && pnpm --filter ./frontend lint",
+    "format": "prettier --write \"**/*.{ts,tsx,js,jsx,json,md,yml,yaml}\"",
+    "docker:up": "docker compose up -d --build",
+    "docker:down": "docker compose down",
+    "docker:logs": "docker compose logs -f",
+    "db:migrate": "pnpm --filter ./backend prisma migrate deploy",
+    "db:seed": "pnpm --filter ./backend prisma db seed",
+    "db:reset": "pnpm --filter ./backend prisma migrate reset --force"
+  },
+  "devDependencies": {
+    "concurrently": "^9.0.1",
+    "prettier": "^3.3.3"
+  }
+}

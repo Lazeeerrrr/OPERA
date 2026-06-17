@@ -1,0 +1,43 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: opera-ingress
+  namespace: opera
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+    nginx.ingress.kubernetes.io/proxy-body-size: "100m"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+    nginx.ingress.kubernetes.io/enable-cors: "true"
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts: [opera.example.ru]
+      secretName: opera-tls
+  rules:
+    - host: opera.example.ru
+      http:
+        paths:
+          - path: /api
+            pathType: Prefix
+            backend:
+              service:
+                name: opera-backend
+                port: { number: 3000 }
+          - path: /ws
+            pathType: Prefix
+            backend:
+              service:
+                name: opera-backend
+                port: { number: 3000 }
+          - path: /socket.io
+            pathType: Prefix
+            backend:
+              service:
+                name: opera-backend
+                port: { number: 3000 }
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: opera-frontend
+                port: { number: 80 }

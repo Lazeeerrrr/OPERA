@@ -1,0 +1,42 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: opera-rabbitmq
+  namespace: opera
+spec:
+  serviceName: opera-rabbitmq
+  replicas: 1
+  selector: { matchLabels: { app: opera-rabbitmq } }
+  template:
+    metadata: { labels: { app: opera-rabbitmq } }
+    spec:
+      containers:
+        - name: rabbitmq
+          image: rabbitmq:3.13-management-alpine
+          ports:
+            - { containerPort: 5672, name: amqp }
+            - { containerPort: 15672, name: mgmt }
+          env:
+            - { name: RABBITMQ_DEFAULT_USER, valueFrom: { secretKeyRef: { name: opera-secrets, key: RABBITMQ_DEFAULT_USER } } }
+            - { name: RABBITMQ_DEFAULT_PASS, valueFrom: { secretKeyRef: { name: opera-secrets, key: RABBITMQ_DEFAULT_PASS } } }
+          volumeMounts:
+            - { name: data, mountPath: /var/lib/rabbitmq }
+          resources:
+            requests: { cpu: "200m", memory: "512Mi" }
+            limits:   { cpu: "1",    memory: "1Gi" }
+  volumeClaimTemplates:
+    - metadata: { name: data }
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources: { requests: { storage: 10Gi } }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: opera-rabbitmq
+  namespace: opera
+spec:
+  selector: { app: opera-rabbitmq }
+  ports:
+    - { port: 5672,  targetPort: amqp, name: amqp }
+    - { port: 15672, targetPort: mgmt, name: mgmt }

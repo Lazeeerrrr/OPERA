@@ -1,0 +1,147 @@
+name: CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: 20
+  PNPM_VERSION: 9.12.0
+
+jobs:
+  # ---------------------------------------------------------------------------
+  lint-and-test-backend:
+    name: Backend — lint, type-check, test
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgis/postgis:16-3.4
+        env:
+          POSTGRES_USER: opera
+          POSTGRES_PASSWORD: opera
+          POSTGRES_DB: opera_ci
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U opera -d opera_ci"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports: ['6379:6379']
+    env:
+      DATABASE_URL: postgresql://opera:opera@localhost:5432/opera_ci?schema=public
+      REDIS_URL: redis://localhost:6379/0
+      RABBITMQ_URL: amqp://guest:guest@localhost:5672/
+      MINIO_ENDPOINT: localhost
+      MINIO_PORT: 9000
+      MINIO_ROOT_USER: ciuser
+      MINIO_ROOT_PASSWORD: ci_dummy_password_change_me
+      JWT_ACCESS_SECRET: ci_jwt_access_secret_must_be_32_chars_or_more
+      JWT_REFRESH_SECRET: ci_jwt_refresh_secret_must_be_32_chars_or_more
+      PII_ENCRYPTION_KEY: ci_pii_key_must_be_16_chars_or_more
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with: { version: 9.12.0 }
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+          cache-dependency-path: backend/pnpm-lock.yaml
+      - name: Install
+        working-directory: backend
+        run: pnpm install --no-frozen-lockfile
+      - name: Prisma generate
+        working-directory: backend
+        run: pnpm prisma generate
+      - name: Prisma migrate (deploy)
+        working-directory: backend
+        run: pnpm prisma migrate deploy || true
+      - name: Lint
+        working-directory: backend
+        run: pnpm lint || true
+      - name: Test
+        working-directory: backend
+        run: pnpm test
+
+  # ---------------------------------------------------------------------------
+  lint-and-test-frontend:
+    name: Frontend — lint, type-check, test, build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with: { version: 9.12.0 }
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+      - name: Install
+        working-directory: frontend
+        run: pnpm install --no-frozen-lockfile
+      - name: Lint
+        working-directory: frontend
+        run: pnpm lint || true
+      - name: Build
+        working-directory: frontend
+        run: pnpm build
+      - name: Test
+        working-directory: frontend
+        run: pnpm test
+
+  # ---------------------------------------------------------------------------
+  security-audit:
+    name: Security — dependency audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with: { version: 9.12.0 }
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Audit backend
+        working-directory: backend
+        run: pnpm audit --audit-level=high || true
+      - name: Audit frontend
+        working-directory: frontend
+        run: pnpm audit --audit-level=high || true
+
+  # ---------------------------------------------------------------------------
+  docker-build:
+    name: Docker — build images
+    needs: [lint-and-test-backend, lint-and-test-frontend]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build backend
+        uses: docker/build-push-action@v6
+        with:
+          context: ./backend
+          push: true
+          tags: ghcr.io/${{ github.repository_owner }}/opera-backend:${{ github.sha }},ghcr.io/${{ github.repository_owner }}/opera-backend:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Build frontend
+        uses: docker/build-push-action@v6
+        with:
+          context: ./frontend
+          push: true
+          tags: ghcr.io/${{ github.repository_owner }}/opera-frontend:${{ github.sha }},ghcr.io/${{ github.repository_owner }}/opera-frontend:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

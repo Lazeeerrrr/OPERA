@@ -1,0 +1,38 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: opera-redis
+  namespace: opera
+spec:
+  serviceName: opera-redis
+  replicas: 1
+  selector: { matchLabels: { app: opera-redis } }
+  template:
+    metadata: { labels: { app: opera-redis } }
+    spec:
+      containers:
+        - name: redis
+          image: redis:7-alpine
+          args: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "allkeys-lru"]
+          ports:
+            - { containerPort: 6379, name: redis }
+          volumeMounts:
+            - { name: data, mountPath: /data }
+          resources:
+            requests: { cpu: "100m", memory: "256Mi" }
+            limits:   { cpu: "1",    memory: "1Gi" }
+  volumeClaimTemplates:
+    - metadata: { name: data }
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources: { requests: { storage: 10Gi } }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: opera-redis
+  namespace: opera
+spec:
+  selector: { app: opera-redis }
+  ports:
+    - { port: 6379, targetPort: redis, name: redis }

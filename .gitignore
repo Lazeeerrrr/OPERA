@@ -1,0 +1,79 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+.yarn/
+.npm/
+
+# Build artifacts
+dist/
+build/
+out/
+.next/
+.turbo/
+*.tsbuildinfo
+coverage/
+.nyc_output/
+
+# Environment
+.env
+.env.*
+!.env.example
+!.env.test.example
+
+# Logs
+*.log
+logs/
+npm-debug.log*
+pnpm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# IDE
+.vscode/
+!.vscode/extensions.json
+!.vscode/settings.example.json
+.idea/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Docker / runtime data
+/data/
+/var/
+*.pid
+*.sock
+
+# Prisma
+backend/prisma/migrations/dev/
+backend/prisma/dev.db
+
+# Test artifacts
+.jest-cache/
+playwright-report/
+test-results/
+
+# Generated
+docs/diagrams/**/*.png
+docs/diagrams/**/*.svg
+!docs/diagrams/**/*.mmd
+!docs/diagrams/**/*.puml
+!docs/diagrams/**/*.bpmn
+openapi.json
+
+# Diploma artifacts (генерируются из исходников через generate-fixed.mjs)
+docs/diploma/screenshots/
+docs/diploma/VKR Fixed.docx
+docs/diploma/VKR_OPERA.docx
+docs/diploma/Презентация защиты.pptx
+docs/diploma/Шпаргалка для защиты.docx
+docs/diploma/Отзыв научного руководителя.docx
+docs/diploma/package-lock.json
+docs/diploma/node_modules/
+
+# Secrets / certificates
+*.pem
+*.key
+*.crt
+secrets/

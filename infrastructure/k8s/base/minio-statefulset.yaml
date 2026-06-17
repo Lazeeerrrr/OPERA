@@ -1,0 +1,43 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: opera-minio
+  namespace: opera
+spec:
+  serviceName: opera-minio
+  replicas: 1
+  selector: { matchLabels: { app: opera-minio } }
+  template:
+    metadata: { labels: { app: opera-minio } }
+    spec:
+      containers:
+        - name: minio
+          image: minio/minio:RELEASE.2024-09-13T20-26-02Z
+          args: ["server", "/data", "--console-address", ":9001"]
+          ports:
+            - { containerPort: 9000, name: s3 }
+            - { containerPort: 9001, name: console }
+          env:
+            - { name: MINIO_ROOT_USER,     valueFrom: { secretKeyRef: { name: opera-secrets, key: MINIO_ROOT_USER } } }
+            - { name: MINIO_ROOT_PASSWORD, valueFrom: { secretKeyRef: { name: opera-secrets, key: MINIO_ROOT_PASSWORD } } }
+          volumeMounts:
+            - { name: data, mountPath: /data }
+          resources:
+            requests: { cpu: "200m", memory: "512Mi" }
+            limits:   { cpu: "2",    memory: "2Gi" }
+  volumeClaimTemplates:
+    - metadata: { name: data }
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources: { requests: { storage: 100Gi } }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: opera-minio
+  namespace: opera
+spec:
+  selector: { app: opera-minio }
+  ports:
+    - { port: 9000, targetPort: s3,      name: s3 }
+    - { port: 9001, targetPort: console, name: console }

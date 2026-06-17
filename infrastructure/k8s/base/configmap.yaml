@@ -1,0 +1,28 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: opera-config
+  namespace: opera
+data:
+  NODE_ENV: "production"
+  TZ: "Europe/Moscow"
+  BACKEND_PORT: "3000"
+  BACKEND_HOST: "0.0.0.0"
+  BACKEND_GLOBAL_PREFIX: "api"
+  BACKEND_LOG_LEVEL: "info"
+  BACKEND_CORS_ORIGINS: "https://opera.example.ru"
+  REDIS_URL: "redis://opera-redis.opera.svc.cluster.local:6379/0"
+  RABBITMQ_URL: "amqp://opera:opera@opera-rabbitmq.opera.svc.cluster.local:5672/"
+  MINIO_ENDPOINT: "opera-minio.opera.svc.cluster.local"
+  MINIO_PORT: "9000"
+  MINIO_REGION: "us-east-1"
+  MINIO_BUCKET_FILES: "opera-files"
+  MINIO_BUCKET_REPORTS: "opera-reports"
+  MINIO_USE_SSL: "false"
+  JWT_ACCESS_TTL: "15m"
+  JWT_REFRESH_TTL: "30d"
+  PASSWORD_SALT_ROUNDS: "12"
+  ENABLE_2FA: "true"
+  AUDIT_LOG_RETENTION_DAYS: "365"
+  ANONYMIZE_AFTER_DAYS: "1825"
+  MAP_PROVIDER: "leaflet"

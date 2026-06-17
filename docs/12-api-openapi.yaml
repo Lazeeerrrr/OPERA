@@ -1,0 +1,447 @@
+openapi: 3.1.0
+info:
+  title: OPERA API
+  version: 1.0.0
+  description: |
+    REST API платформы OPERA — многоотраслевой системы оперативного
+    планирования, выездов, аналитики и контроля нагрузки. Полная
+    интерактивная спецификация доступна также по адресу
+    `/api/docs` (Swagger UI).
+  license:
+    name: PEL-1.0
+servers:
+  - url: http://localhost:3000/api
+    description: Локальное окружение (Docker compose)
+  - url: https://opera.example.ru/api
+    description: Production
+
+security:
+  - bearerAuth: []
+
+tags:
+  - name: auth
+  - name: tenants
+  - name: users
+  - name: requests
+  - name: workflow
+  - name: brigades
+  - name: dispatch
+  - name: geozones
+  - name: time-tracking
+  - name: reports
+  - name: analytics
+  - name: notifications
+  - name: files
+  - name: audit
+
+paths:
+  /v1/auth/login:
+    post:
+      tags: [auth]
+      summary: Аутентификация пользователя
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LoginRequest' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LoginResponse' }
+        '401': { description: Неверные учётные данные }
+        '403': { description: Аккаунт заблокирован/неактивен }
+
+  /v1/auth/refresh:
+    post:
+      tags: [auth]
+      summary: Обновление access-токена
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refreshToken]
+              properties: { refreshToken: { type: string } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/LoginResponse' } } } }
+        '401': { description: Невалидный refresh-токен }
+
+  /v1/auth/logout:
+    post:
+      tags: [auth]
+      summary: Отзыв всех refresh-токенов пользователя
+      responses: { '204': { description: OK } }
+
+  /v1/tenants/industries:
+    get:
+      tags: [tenants]
+      summary: Список встроенных отраслевых шаблонов
+      security: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    code: { type: string }
+                    name: { type: string }
+                    description: { type: string }
+
+  /v1/tenants/me/request-types:
+    get:
+      tags: [tenants, requests]
+      summary: Типы заявок текущего тенанта
+      responses:
+        '200': { description: OK }
+
+  /v1/requests:
+    get:
+      tags: [requests]
+      summary: Список заявок с фильтрами
+      parameters:
+        - in: query
+          name: search
+          schema: { type: string }
+        - in: query
+          name: state
+          schema: { type: string }
+        - in: query
+          name: priority
+          schema: { type: string, enum: [LOW, NORMAL, HIGH, CRITICAL, EMERGENCY] }
+        - in: query
+          name: brigadeId
+          schema: { type: string, format: uuid }
+        - in: query
+          name: take
+          schema: { type: integer, default: 25 }
+        - in: query
+          name: skip
+          schema: { type: integer, default: 0 }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  total: { type: integer }
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/RequestSummary' }
+    post:
+      tags: [requests]
+      summary: Создать заявку
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateRequest' }
+      responses:
+        '200': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/RequestDetail' } } } }
+
+  /v1/requests/{id}:
+    parameters:
+      - in: path
+        name: id
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      tags: [requests]
+      summary: Карточка заявки
+      responses: { '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/RequestDetail' } } } } }
+    delete:
+      tags: [requests]
+      summary: Удалить заявку (soft-delete)
+      responses: { '200': { description: OK } }
+
+  /v1/requests/{id}/transitions:
+    parameters:
+      - in: path
+        name: id
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      tags: [requests, workflow]
+      summary: Доступные переходы из текущего состояния
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    eventCode: { type: string }
+                    toState:
+                      type: object
+                      properties:
+                        code: { type: string }
+                        name: { type: string }
+                        color: { type: string }
+
+  /v1/requests/{id}/transition:
+    parameters:
+      - in: path
+        name: id
+        required: true
+        schema: { type: string, format: uuid }
+    patch:
+      tags: [requests, workflow]
+      summary: Перевести заявку в новое состояние
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [event]
+              properties:
+                event: { type: string, example: ARRIVE }
+                reason: { type: string }
+                payload: { type: object, additionalProperties: true }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/RequestDetail' } } } }
+        '400': { description: Переход недопустим }
+
+  /v1/requests/{id}/assign:
+    parameters:
+      - in: path
+        name: id
+        required: true
+        schema: { type: string, format: uuid }
+    patch:
+      tags: [requests, dispatch]
+      summary: Назначить заявку на бригаду
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [brigadeId]
+              properties:
+                brigadeId: { type: string, format: uuid }
+                assigneeId: { type: string, format: uuid }
+      responses: { '200': { description: OK } }
+
+  /v1/requests/{id}/comments:
+    parameters:
+      - in: path
+        name: id
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      tags: [requests]
+      summary: Добавить комментарий
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [body]
+              properties:
+                body: { type: string }
+                isInternal: { type: boolean, default: false }
+      responses: { '200': { description: Created } }
+
+  /v1/workflows:
+    get:
+      tags: [workflow]
+      summary: Список workflow тенанта
+      responses: { '200': { description: OK } }
+    post:
+      tags: [workflow]
+      summary: Создать / обновить workflow
+      responses: { '200': { description: OK } }
+
+  /v1/workflows/{id}:
+    parameters:
+      - in: path
+        name: id
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      tags: [workflow]
+      summary: Получить определение workflow
+      responses: { '200': { description: OK } }
+
+  /v1/brigades:
+    get: { tags: [brigades], summary: Список бригад, responses: { '200': { description: OK } } }
+    post: { tags: [brigades], summary: Создать бригаду, responses: { '200': { description: OK } } }
+
+  /v1/brigades/{id}:
+    parameters:
+      - in: path
+        name: id
+        required: true
+        schema: { type: string, format: uuid }
+    get: { tags: [brigades], summary: Карточка бригады, responses: { '200': { description: OK } } }
+
+  /v1/brigades/{id}/status:
+    parameters:
+      - in: path
+        name: id
+        required: true
+        schema: { type: string, format: uuid }
+    patch:
+      tags: [brigades]
+      summary: Сменить статус бригады
+      responses: { '200': { description: OK } }
+
+  /v1/brigades/{id}/location:
+    parameters:
+      - in: path
+        name: id
+        required: true
+        schema: { type: string, format: uuid }
+    patch:
+      tags: [brigades]
+      summary: Обновить координаты бригады
+      responses: { '200': { description: OK } }
+
+  /v1/dispatches:
+    post: { tags: [dispatch], summary: Создать выезд, responses: { '200': { description: OK } } }
+    get:  { tags: [dispatch], summary: Список выездов бригады, parameters: [{ in: query, name: brigadeId, required: true, schema: { type: string, format: uuid } }], responses: { '200': { description: OK } } }
+
+  /v1/dispatches/{id}/transition:
+    parameters:
+      - in: path
+        name: id
+        required: true
+        schema: { type: string, format: uuid }
+    patch:
+      tags: [dispatch]
+      summary: Сменить статус выезда
+      responses: { '200': { description: OK } }
+
+  /v1/geozones:
+    get:  { tags: [geozones], summary: Список геозон, responses: { '200': { description: OK } } }
+    post: { tags: [geozones], summary: Создать геозону, responses: { '200': { description: OK } } }
+
+  /v1/time-entries/start:
+    post: { tags: [time-tracking], summary: Запустить таймер, responses: { '200': { description: OK } } }
+  /v1/time-entries/{id}/stop:
+    parameters: [{ in: path, name: id, required: true, schema: { type: string, format: uuid } }]
+    post: { tags: [time-tracking], summary: Остановить таймер, responses: { '200': { description: OK } } }
+  /v1/time-entries/mine:
+    get: { tags: [time-tracking], summary: Мои таймеры, responses: { '200': { description: OK } } }
+
+  /v1/reports/generate:
+    post:
+      tags: [reports]
+      summary: Сгенерировать отчёт
+      responses: { '200': { description: OK } }
+
+  /v1/analytics/dashboard:
+    get: { tags: [analytics], summary: Сводка KPI, responses: { '200': { description: OK } } }
+  /v1/analytics/heatmap:
+    get: { tags: [analytics], summary: Точки тепловой карты, responses: { '200': { description: OK } } }
+  /v1/analytics/timeseries:
+    get: { tags: [analytics], summary: Динамика заявок, responses: { '200': { description: OK } } }
+
+  /v1/notifications:
+    get: { tags: [notifications], summary: Мои уведомления, responses: { '200': { description: OK } } }
+
+  /v1/files/upload-url:
+    post: { tags: [files], summary: Presigned URL для загрузки, responses: { '200': { description: OK } } }
+  /v1/files/commit:
+    post: { tags: [files], summary: Зафиксировать факт загрузки, responses: { '200': { description: OK } } }
+
+  /v1/audit:
+    get: { tags: [audit], summary: Журнал аудита, responses: { '200': { description: OK } } }
+  /v1/audit/integrity:
+    get: { tags: [audit], summary: Проверка HMAC-цепочки, responses: { '200': { description: OK } } }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email: { type: string, format: email, example: admin@opera.local }
+        password: { type: string, minLength: 8, example: Admin1234! }
+
+    LoginResponse:
+      type: object
+      properties:
+        accessToken: { type: string }
+        refreshToken: { type: string }
+        expiresAt: { type: string, format: date-time }
+        user:
+          type: object
+          properties:
+            id: { type: string, format: uuid }
+            email: { type: string }
+            fullName: { type: string }
+            tenantId: { type: string, format: uuid }
+            roles: { type: array, items: { type: string } }
+            permissions: { type: array, items: { type: string } }
+
+    CreateRequest:
+      type: object
+      required: [title, typeId]
+      properties:
+        title: { type: string, minLength: 3, maxLength: 300 }
+        description: { type: string }
+        typeId: { type: string, format: uuid }
+        priority: { type: string, enum: [LOW, NORMAL, HIGH, CRITICAL, EMERGENCY], default: NORMAL }
+        addressText: { type: string }
+        location:
+          type: object
+          properties:
+            lng: { type: number, example: 34.1024 }
+            lat: { type: number, example: 44.9521 }
+        customData: { type: object, additionalProperties: true }
+        parentId: { type: string, format: uuid }
+
+    RequestSummary:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        number: { type: string }
+        title: { type: string }
+        priority: { type: string }
+        currentStateCode: { type: string }
+        createdAt: { type: string, format: date-time }
+        slaResolveDue: { type: [string, 'null'], format: date-time }
+        type:
+          type: object
+          properties:
+            id: { type: string, format: uuid }
+            code: { type: string }
+            name: { type: string }
+            color: { type: [string, 'null'] }
+        brigade: { type: [object, 'null'] }
+        geoZone: { type: [object, 'null'] }
+
+    RequestDetail:
+      allOf:
+        - $ref: '#/components/schemas/RequestSummary'
+        - type: object
+          properties:
+            description: { type: [string, 'null'] }
+            addressText: { type: [string, 'null'] }
+            workflowId: { type: string, format: uuid }
+            history: { type: array }
+            comments: { type: array }
+            attachments: { type: array }
+            children: { type: array }

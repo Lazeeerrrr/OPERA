@@ -1,0 +1,22 @@
+sequenceDiagram
+    autonumber
+    actor U as Диспетчер
+    participant API as REST API
+    participant RS as RequestsService
+    participant N as RequestNumberService
+    participant SLA as SlaService
+    participant DB as PostgreSQL
+    participant ES as EventStore
+    participant MQ as RabbitMQ
+    participant NS as NotificationsService
+
+    U->>API: POST /v1/requests
+    API->>RS: create(actor, dto)
+    RS->>DB: SELECT RequestType + Workflow
+    RS->>N: next(tenantId)
+    RS->>SLA: computeDeadlines(...)
+    RS->>DB: INSERT Request + History
+    RS->>ES: append RequestCreatedEvent
+    RS->>MQ: publish requests.created
+    MQ-->>NS: handler
+    NS-->>U: WebSocket "request:created"
